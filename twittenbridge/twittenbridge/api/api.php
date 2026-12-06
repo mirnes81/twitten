@@ -1,5 +1,5 @@
 <?php
-// Twitten Bridge V10 - API Dolibarr JSON only
+// Twitten Bridge V11 - API Dolibarr JSON only (+ module Finance / Comptabilité / Statistiques)
 // Install in htdocs/custom/twittenbridge/api/api.php
 if (!defined('NOLOGIN')) define('NOLOGIN', 1);
 if (!defined('NOCSRFCHECK')) define('NOCSRFCHECK', 1);
@@ -29,11 +29,26 @@ if (!tw_key_ok()) tw_json(['ok'=>false,'error'=>'Clé API invalide'], 403);
 
 $action = GETPOST('action','aZ09');
 
+/**
+ * Charge l'utilisateur technique Dolibarr utilisé pour les écritures (validation, paiements, statuts).
+ * Le bridge tourne en NOLOGIN : sans cela $user est vide et Dolibarr refuse ou journalise sans auteur.
+ * Priorité : constante TWITTENBRIDGE_USER_ID (page de configuration du module), sinon premier admin actif.
+ */
+function tw_bridge_user(){
+    global $db,$conf,$user;
+    if(!empty($user->id)) return $user;
+    $uid=(int)($conf->global->TWITTENBRIDGE_USER_ID ?? 0);
+    if(!$uid){ $r=$db->query('SELECT rowid FROM '.MAIN_DB_PREFIX.'user WHERE admin=1 AND statut=1 AND entity IN (0,'.(int)$conf->entity.') ORDER BY rowid LIMIT 1'); if($r && ($o=$db->fetch_object($r))) $uid=(int)$o->rowid; }
+    if($uid){ require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php'; $u=new User($db); if($u->fetch($uid)>0){ if(method_exists($u,'loadRights')) $u->loadRights(); elseif(method_exists($u,'getrights')) $u->getrights(); $user=$u; } }
+    return $user;
+}
+tw_bridge_user();
+
 function qcount($table, $where='1=1') { global $db; $sql='SELECT COUNT(*) as c FROM '.MAIN_DB_PREFIX.$table.' WHERE '.$where; $res=$db->query($sql); if(!$res) return 0; $o=$db->fetch_object($res); return (int)$o->c; }
 function fetch_all($sql){ global $db; $out=[]; $res=$db->query($sql); if(!$res) tw_json(['ok'=>false,'error'=>$db->lasterror(),'sql'=>$sql],500); while($o=$db->fetch_object($res)) $out[]=(array)$o; return $out; }
 function entity_where($alias=''){ global $conf; $p=$alias?$alias.'.':''; return $p.'entity IN ('.getEntity('',1).')'; }
 
-if ($action==='ping') tw_json(['ok'=>true,'bridge'=>'twittenbridge','version'=>'10.0','dolibarr_version'=>DOL_VERSION,'time'=>dol_print_date(dol_now(),'dayhourrfc')]);
+if ($action==='ping') tw_json(['ok'=>true,'bridge'=>'twittenbridge','version'=>'11.0','modules'=>['finance','stats','invoice_cockpit'],'dolibarr_version'=>DOL_VERSION,'time'=>dol_print_date(dol_now(),'dayhourrfc')]);
 
 if ($action==='dashboard') {
     tw_json(['ok'=>true,'data'=>[
@@ -146,7 +161,7 @@ if ($action==='propal_cockpit') {
 
 if ($action==='propal_update_header') {
     global $db; $id=(int)GETPOST('id','int'); if(!$id) tw_json(['ok'=>false,'error'=>'ID manquant'],400);
-    $cols=tw_pc_columns('propal'); $map=['ref_client'=>'ref_client','date_propal'=>'datep','date_validity'=>'fin_validite','date_delivery'=>'date_livraison','fk_projet'=>'fk_project','fk_payment_term'=>'fk_cond_reglement','fk_payment_mode'=>'fk_mode_reglement','fk_availability'=>'fk_availability','fk_input_reason'=>'fk_input_reason','note_public'=>'note_public','note_private'=>'note_private'];
+    $cols=tw_pc_columns('propal'); $map=['ref_client'=>'ref_client','date_propal'=>'datep','date_validity'=>'fin_validite','date_delivery'=>'date_livraison','fk_project'=>tw_pc_column('propal',['fk_projet','fk_project']),'fk_payment_term'=>'fk_cond_reglement','fk_payment_mode'=>'fk_mode_reglement','fk_availability'=>'fk_availability','fk_input_reason'=>'fk_input_reason','note_public'=>'note_public','note_private'=>'note_private'];
     $set=[]; foreach($map as $in=>$col){ if(!$col || !isset($cols[$col]) || !array_key_exists($in,$_POST)) continue; $v=$_POST[$in]; if(in_array($in,['fk_project','fk_payment_term','fk_payment_mode','fk_availability','fk_input_reason'],true)) $set[]=$col.'='.(($v===''||$v==='0')?'NULL':(int)$v); elseif(str_starts_with($in,'date_')) $set[]=$col.'='.($v===''?'NULL':"'".$db->escape($v)."'"); else $set[]=$col."='".$db->escape((string)$v)."'"; }
     if($set){ $db->begin(); $r=$db->query('UPDATE '.MAIN_DB_PREFIX.'propal SET '.implode(',',$set).' WHERE rowid='.$id.' AND '.entity_where()); if(!$r){$db->rollback();tw_json(['ok'=>false,'error'=>$db->lasterror()],500);} $db->commit(); }
     tw_json(['ok'=>true,'message'=>'Informations du devis enregistrées']);
@@ -205,16 +220,21 @@ if (in_array($action, ['propal_line_add','propal_line_update','propal_line_delet
     if(!$isProp && (int)$obj->status>0 && strpos($action,'delete')===false) tw_json(['ok'=>false,'error'=>'Facture validée: modification lignes bloquée par sécurité'],400);
     $lineid=(int)GETPOST('lineid','int');
     if(strpos($action,'_add')!==false){
-        $desc=GETPOST('description','restricthtml'); $qty=(float)GETPOST('qty','alpha'); $pu=(float)GETPOST('subprice','alpha'); $tva=(float)GETPOST('tva_tx','alpha');
+        $desc=GETPOST('description','restricthtml'); $qty=(float)GETPOST('qty','alpha'); $pu=(float)GETPOST('subprice','alpha'); $tva=(float)GETPOST('tva_tx','alpha'); $remise=max(0,min(100,(float)GETPOST('remise_percent','alpha')));
         if($desc==='') $desc='Nouvelle ligne Twitten'; if(!$qty) $qty=1;
-        $res=$isProp ? $obj->addline($desc,$pu,$qty,$tva,0,0,0,0,'HT',0,0,0,0,0,0,0,0,0,'',0,0,null,0,'',0,0) : $obj->addline($desc,$pu,$qty,$tva,0,0,0,0,'HT');
+        // Propal::addline($desc,$pu_ht,$qty,$txtva,$lt1,$lt2,$fk_product,$remise_percent,$price_base_type,...)
+        // Facture::addline($desc,$pu_ht,$qty,$txtva,$lt1,$lt2,$fk_product,$remise_percent,$date_start,$date_end,$ventil,$info_bits,$fk_remise_except,$price_base_type,...)
+        $res=$isProp ? $obj->addline($desc,$pu,$qty,$tva,0,0,0,$remise,'HT') : $obj->addline($desc,$pu,$qty,$tva,0,0,0,$remise,'','',0,0,'','HT');
         if($res<0) tw_json(['ok'=>false,'error'=>$obj->error,'errors'=>$obj->errors],500);
         tw_json(['ok'=>true,'message'=>'Ligne ajoutée','lineid'=>$res]);
     }
     if(strpos($action,'_update')!==false){
         if(!$lineid) tw_json(['ok'=>false,'error'=>'lineid manquant'],400);
-        $desc=GETPOST('description','restricthtml'); $qty=(float)GETPOST('qty','alpha'); $pu=(float)GETPOST('subprice','alpha'); $tva=(float)GETPOST('tva_tx','alpha');
-        $res=$isProp ? $obj->updateline($lineid,$desc,$pu,$qty,0,$tva,0,0,'HT',0,0,0,0,0,0,0,0,0,'',0,0,null,0,'',0,0) : $obj->updateline($lineid,$desc,$pu,$qty,0,$tva,0,0,'HT');
+        $desc=GETPOST('description','restricthtml'); $qty=(float)GETPOST('qty','alpha'); $pu=(float)GETPOST('subprice','alpha'); $tva=(float)GETPOST('tva_tx','alpha'); $remise=max(0,min(100,(float)GETPOST('remise_percent','alpha')));
+        if(!$qty) tw_json(['ok'=>false,'error'=>'Quantité invalide','field'=>'qty'],422);
+        // Propal::updateline($rowid,$pu,$qty,$remise_percent,$txtva,$lt1,$lt2,$desc,$price_base_type,...)
+        // Facture::updateline($rowid,$desc,$pu,$qty,$remise_percent,$date_start,$date_end,$txtva,$lt1,$lt2,$price_base_type,...)
+        $res=$isProp ? $obj->updateline($lineid,$pu,$qty,$remise,$tva,0,0,$desc,'HT') : $obj->updateline($lineid,$desc,$pu,$qty,$remise,'','',$tva,0,0,'HT');
         if($res<0) tw_json(['ok'=>false,'error'=>$obj->error,'errors'=>$obj->errors],500);
         tw_json(['ok'=>true,'message'=>'Ligne modifiée']);
     }
@@ -337,5 +357,8 @@ if ($action==='prepare_reminder') {
     $type=GETPOST('object_type','alpha') ?: GETPOST('type','alpha'); $id=(int)(GETPOST('object_id','int') ?: GETPOST('id','int')); if(!$id) tw_json(['ok'=>false,'error'=>'id manquant'],400);
     $label='Relance préparée depuis Twitten'; $note='Relance à vérifier et envoyer au client. Créé depuis Twitten.'; tw_clean_add_actioncomm($type,$id,$label,$note,date('Y-m-d',time()+86400));
 }
+
+// ================= MODULE FINANCE / COMPTABILITÉ / STATISTIQUES =================
+require __DIR__.'/finance.inc.php';
 
 tw_json(['ok'=>false,'error'=>'Action inconnue: '.$action],400);

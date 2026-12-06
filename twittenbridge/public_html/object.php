@@ -1,19 +1,22 @@
 <?php
 require_once __DIR__.'/app.php';
 $type=strtolower((string)($_GET['type']??'propal')); $id=(int)($_GET['id']??0);
+if($id<=0){ header('Location: index.php'); exit; }
+if(in_array($type,['invoice','facture'],true)){ require __DIR__.'/invoice-view.php'; exit; }
+if(in_array($type,['client','clients','thirdparty','societe'],true)){ require __DIR__.'/client-view.php'; exit; }
 if(!in_array($type,['propal','proposal','devis'],true)){
-    $j=tw_bridge('detail',['type'=>$type,'id'=>$id]); $o=$j['object']??[]; $lines=$j['lines']??[]; layout_start('Fiche '.ucfirst($type));
-    if(empty($j['ok'])) echo '<div class="alert alert-danger">'.h($j['error']??'Erreur').'</div>';
-    else { echo '<div class="cardx p-4"><h2>'.h($o['ref']??$o['nom']??'Fiche').'</h2><pre>'.h(json_encode($o,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></div>'; }
+    $j=tw_bridge('detail',['type'=>$type,'id'=>$id]); $o=$j['object']??[]; layout_start('Fiche '.ucfirst($type));
+    if(empty($j['ok'])) echo tw_warnings($j);
+    else { echo '<div class="cardx p-4"><h2>'.h($o['ref']??$o['nom']??'Fiche').'</h2><dl class="row mb-0">'; foreach($o as $k=>$v){ if($v===null||$v===''||is_array($v)) continue; echo '<dt class="col-sm-3 text-muted fw-normal">'.h($k).'</dt><dd class="col-sm-9">'.h($v).'</dd>'; } echo '</dl></div>'; }
     layout_end(); exit;
 }
 $j=tw_bridge('propal_cockpit',['id'=>$id]); $d=$j['doc']??[]; $lines=$j['lines']??[];
-layout_start('Cockpit devis');
+$cfgDoli=rtrim((tw_config()['dolibarr_url']??'https://crm.mv-3pro.ch'),'/');
+layout_start('Devis '.($d['ref']??''),['active'=>'propals.php','subtitle'=>'Cockpit devis — lignes, conditions, statut et transformation']);
 if(empty($j['ok'])){ echo '<div class="alert alert-danger">'.h($j['error']??'Impossible de charger le devis').'</div>'; layout_end(); exit; }
 $status=$d['status_info']??['label'=>'Statut','class'=>'secondary'];
 function tw_date_input($v){return $v?substr((string)$v,0,10):'';}
 ?>
-<div id="toastZone" class="position-fixed top-0 end-0 p-3" style="z-index:1080"></div>
 <div class="propal-commandbar cardx mb-3">
   <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between p-3">
     <div class="d-flex align-items-center gap-3">
@@ -26,6 +29,7 @@ function tw_date_input($v){return $v?substr((string)$v,0,10):'';}
       <button class="btn btn-outline-primary" onclick="generatePdf()"><i class="bi bi-filetype-pdf"></i> Générer PDF</button>
       <?php if((int)($d['status']??0)===0): ?><button class="btn btn-primary" onclick="statusAction('validate')"><i class="bi bi-check2-circle"></i> Valider</button><?php endif; ?>
       <?php if((int)($d['status']??0)===1): ?><button class="btn btn-success" onclick="statusAction('accept')"><i class="bi bi-hand-thumbs-up"></i> Accepter</button><button class="btn btn-outline-danger" onclick="statusAction('refuse')"><i class="bi bi-hand-thumbs-down"></i> Refuser</button><?php endif; ?>
+      <?php if((int)($d['status']??0)===2): ?><a target="_blank" rel="noopener" class="btn btn-success" href="<?=h($cfgDoli.'/compta/facture/card.php?action=create&origin=propal&originid='.$id.'&socid='.(int)($d['fk_soc']??0))?>"><i class="bi bi-receipt"></i> Créer la facture</a><a target="_blank" rel="noopener" class="btn btn-outline-success" href="<?=h($cfgDoli.'/commande/card.php?action=create&origin=propal&originid='.$id.'&socid='.(int)($d['fk_soc']??0))?>"><i class="bi bi-cart-check"></i> Créer la commande</a><?php endif; ?>
       <?php if(in_array((int)($d['status']??0),[2,3],true)): ?><button class="btn btn-outline-warning" onclick="statusAction('reopen')"><i class="bi bi-arrow-counterclockwise"></i> Réouvrir</button><?php endif; ?>
     </div>
   </div>
@@ -80,7 +84,7 @@ function tw_date_input($v){return $v?substr((string)$v,0,10):'';}
 <?php foreach($j['extrafields']??[] as $ef): $name='ef_'.$ef['name']; $val=$ef['value']??''; ?><div class="col-md-6"><label class="form-label"><?=h($ef['label'])?><?=!empty($ef['required'])?' *':''?></label><?php if(in_array($ef['type'],['date','datetime'],true)):?><input type="date" class="form-control" name="<?=h($name)?>" value="<?=h(tw_date_input($val))?>"><?php elseif(in_array($ef['type'],['text','html'],true)):?><textarea class="form-control" rows="3" name="<?=h($name)?>"><?=h($val)?></textarea><?php elseif(in_array($ef['type'],['boolean','bool'],true)):?><select class="form-select" name="<?=h($name)?>"><option value="0" <?=!$val?'selected':''?>>Non</option><option value="1" <?=$val?'selected':''?>>Oui</option></select><?php else:?><input class="form-control" name="<?=h($name)?>" value="<?=h($val)?>"><?php endif;?></div><?php endforeach;?>
 <?php if(empty($j['extrafields'])):?><div class="col-12 text-center text-muted py-5">Aucun extrafield configuré pour les devis.</div><?php endif;?></div></form></div>
 
-<div class="tab-pane fade" id="tab-linked"><div class="row g-3"><div class="col-lg-6"><div class="cardx p-4 h-100"><h4><i class="bi bi-bag-check"></i> Commandes liées</h4><?php foreach($j['linked']['orders']??[] as $x):?><a target="_blank" href="<?=h($x['url'])?>" class="linked-doc"><div><strong><?=h($x['ref'])?></strong><div class="small text-muted">Commande client</div></div><div class="text-end"><strong><?=money($x['total_ttc']??0)?></strong><i class="bi bi-box-arrow-up-right ms-2"></i></div></a><?php endforeach;?><?php if(empty($j['linked']['orders'])):?><div class="empty-state">Aucune commande liée détectée.</div><?php endif;?></div></div><div class="col-lg-6"><div class="cardx p-4 h-100"><h4><i class="bi bi-receipt"></i> Factures liées</h4><?php foreach($j['linked']['invoices']??[] as $x):?><a target="_blank" href="<?=h($x['url'])?>" class="linked-doc"><div><strong><?=h($x['ref'])?></strong><div class="small text-muted"><?=!empty($x['paye'])?'Payée':'À contrôler'?></div></div><div class="text-end"><strong><?=money($x['total_ttc']??0)?></strong><i class="bi bi-box-arrow-up-right ms-2"></i></div></a><?php endforeach;?><?php if(empty($j['linked']['invoices'])):?><div class="empty-state">Aucune facture liée détectée.</div><?php endif;?></div></div></div></div>
+<div class="tab-pane fade" id="tab-linked"><div class="row g-3"><div class="col-lg-6"><div class="cardx p-4 h-100"><h4><i class="bi bi-bag-check"></i> Commandes liées</h4><?php foreach($j['linked']['orders']??[] as $x):?><a target="_blank" href="<?=h($x['url'])?>" class="linked-doc"><div><strong><?=h($x['ref'])?></strong><div class="small text-muted">Commande client</div></div><div class="text-end"><strong><?=money($x['total_ttc']??0)?></strong><i class="bi bi-box-arrow-up-right ms-2"></i></div></a><?php endforeach;?><?php if(empty($j['linked']['orders'])):?><div class="empty-state">Aucune commande liée détectée.</div><?php endif;?></div></div><div class="col-lg-6"><div class="cardx p-4 h-100"><h4><i class="bi bi-receipt"></i> Factures liées</h4><?php foreach($j['linked']['invoices']??[] as $x):?><a href="object.php?type=invoice&id=<?=(int)$x['id']?>" class="linked-doc"><div><strong><?=h($x['ref'])?></strong><div class="small text-muted"><?=!empty($x['paye'])?'Payée':'À contrôler'?></div></div><div class="text-end"><strong><?=money($x['total_ttc']??0)?></strong><i class="bi bi-box-arrow-up-right ms-2"></i></div></a><?php endforeach;?><?php if(empty($j['linked']['invoices'])):?><div class="empty-state">Aucune facture liée détectée.</div><?php endif;?></div></div></div></div>
 
 <div class="tab-pane fade" id="tab-files"><div class="cardx p-4"><div class="section-title"><h4>Documents générés</h4><button class="btn btn-primary" onclick="generatePdf()"><i class="bi bi-filetype-pdf"></i> Générer un nouveau PDF</button></div><div class="document-grid"><?php foreach($j['documents']??[] as $f):?><a target="_blank" class="document-card" href="<?=h($f['url'])?>"><i class="bi bi-file-earmark-pdf"></i><div><strong><?=h($f['name'])?></strong><div class="small text-muted"><?=number_format(((int)$f['size'])/1024,1)?> Ko · <?=h(substr($f['modified'],0,16))?></div></div><i class="bi bi-download ms-auto"></i></a><?php endforeach;?><?php if(empty($j['documents'])):?><div class="empty-state w-100">Aucun document généré pour ce devis.</div><?php endif;?></div></div></div>
 
@@ -91,18 +95,18 @@ function tw_date_input($v){return $v?substr((string)$v,0,10):'';}
 <script>
 const PROPAL_ID=<?=$id?>; let lineModal;
 document.addEventListener('DOMContentLoaded',()=>lineModal=new bootstrap.Modal(document.getElementById('lineModal')));
-function toast(message,ok=true){const el=document.createElement('div');el.className='toast show align-items-center text-bg-'+(ok?'success':'danger')+' border-0 mb-2';el.innerHTML='<div class="d-flex"><div class="toast-body">'+escapeHtml(message)+'</div><button class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';document.getElementById('toastZone').appendChild(el);setTimeout(()=>el.remove(),4500)}
+const toast=(m,ok=true)=>TW.toast(m,ok);
 function escapeHtml(s){return String(s||'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
-async function postAction(action,data={}){try{const j=await api(action,{id:PROPAL_ID,...data},true);toast(j.message||j.error||'Action terminée',!!j.ok);if(!j.ok)throw new Error(j.error||'Erreur');return j}catch(e){toast(e.message,false);throw e}}
+async function postAction(action,data={}){const btn=window.event&&window.event.target&&window.event.target.closest?window.event.target.closest('button'):null;const j=await TW.busy(btn,()=>TW.api(action,{id:PROPAL_ID,...data},true));TW.toast(j.message||j.error||'Action terminée',!!j.ok);if(!j.ok)throw new Error(j.error||'Erreur');return j}
 async function saveHeader(e){e.preventDefault();const data=Object.fromEntries(new FormData(e.target));await postAction('propal_update_header',data);setTimeout(()=>location.reload(),500)}
 async function saveExtrafields(e){e.preventDefault();const data=Object.fromEntries(new FormData(e.target));await postAction('propal_update_extrafields',data)}
 function openLineModal(){document.getElementById('lineModalTitle').textContent='Ajouter une ligne';document.getElementById('lineId').value='';document.getElementById('lineDescription').value='';document.getElementById('lineQty').value='1';document.getElementById('linePrice').value='0';document.getElementById('lineVat').value='8.1';document.getElementById('lineDiscount').value='0';lineModal.show()}
 function editLine(l){document.getElementById('lineModalTitle').textContent='Modifier la ligne';document.getElementById('lineId').value=l.rowid;document.getElementById('lineDescription').value=l.description||'';document.getElementById('lineQty').value=l.qty||1;document.getElementById('linePrice').value=l.subprice||0;document.getElementById('lineVat').value=l.tva_tx||0;document.getElementById('lineDiscount').value=l.remise_percent||0;lineModal.show()}
 async function saveLine(e){e.preventDefault();const lineid=document.getElementById('lineId').value;const data={lineid,description:document.getElementById('lineDescription').value,qty:document.getElementById('lineQty').value,subprice:document.getElementById('linePrice').value,tva_tx:document.getElementById('lineVat').value,remise_percent:document.getElementById('lineDiscount').value};await postAction(lineid?'propal_line_update':'propal_line_add',data);lineModal.hide();setTimeout(()=>location.reload(),500)}
-async function deleteLine(lineid){if(!confirm('Supprimer définitivement cette ligne du devis ?'))return;await postAction('propal_line_delete',{lineid});location.reload()}
+async function deleteLine(lineid){if(!(await TW.confirm('Supprimer définitivement cette ligne du devis ?',{danger:true,confirmText:'Supprimer'})))return;await postAction('propal_line_delete',{lineid});location.reload()}
 async function duplicateLine(lineid){await postAction('propal_line_duplicate',{lineid});location.reload()}
 async function moveLine(lineid,direction){await postAction('propal_line_move',{lineid,direction});location.reload()}
 async function generatePdf(){const j=await postAction('generate_pdf',{type:'propal'});if(j.url)window.open(j.url,'_blank')}
-async function statusAction(operation){let note='';if(operation==='refuse')note=prompt('Motif du refus :')||'';if(!confirm('Confirmer cette action sur le statut du devis ?'))return;await postAction('propal_status_action',{operation,note});location.reload()}
+async function statusAction(operation){const labels={validate:'Valider le devis',accept:'Marquer le devis comme signé',refuse:'Marquer le devis comme refusé',reopen:'Réouvrir le devis'};const v=await TW.dialog({title:labels[operation]||'Confirmer',message:'Le statut sera mis à jour dans Dolibarr.',danger:operation==='refuse',confirmText:'Confirmer',fields:['accept','refuse'].includes(operation)?[{name:'note',label:operation==='refuse'?'Motif du refus':'Commentaire',type:'textarea',required:operation==='refuse'}]:[]});if(v===null)return;await postAction('propal_status_action',{operation,note:v.note||''});setTimeout(()=>location.reload(),500)}
 </script>
 <?php layout_end(); ?>

@@ -12,7 +12,7 @@ class modTwittenBridge extends DolibarrModules
         $this->module_position=500;
         $this->name=preg_replace('/^mod/i','',get_class($this));
         $this->description='Bridge API sécurisé pour connecter Twitten à Dolibarr';
-        $this->version='2.0';
+        $this->version='11.0';
         $this->const_name='MAIN_MODULE_'.strtoupper($this->name);
         $this->picto='generic';
         $this->config_page_url=array('setup.php@twittenbridge');

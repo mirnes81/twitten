@@ -19,6 +19,9 @@ $csrf = \Twitten\Core\Security::csrfToken();
     <nav class="tw-nav">
       <a class="active" href="dashboard.php"><i class="bi bi-speedometer2"></i>Dashboard intelligent</a>
       <a href="index.php"><i class="bi bi-search-heart"></i>Recherche globale</a>
+      <a href="finance.php"><i class="bi bi-bank"></i>Finance & trésorerie</a>
+      <a href="stats.php"><i class="bi bi-graph-up-arrow"></i>Statistiques</a>
+      <a href="invoices.php"><i class="bi bi-receipt"></i>Factures</a>
       <a href="documents.php"><i class="bi bi-file-earmark-pdf"></i>Documents</a>
       <a href="ai-center.php"><i class="bi bi-stars"></i>Centre IA</a>
       <a href="customization.php"><i class="bi bi-sliders2-vertical"></i>Personnalisation</a>
@@ -57,7 +60,7 @@ $csrf = \Twitten\Core\Security::csrfToken();
             <template x-for="a in data.alerts" :key="a.type+'-'+a.id">
               <div class="list-group-item px-0 d-flex align-items-center justify-content-between gap-3">
                 <div><span class="badge" :class="a.level==='danger'?'text-bg-danger':'text-bg-warning'" x-text="a.action"></span><strong class="ms-2" x-text="a.title"></strong><div class="small text-muted" x-text="a.subtitle + ' · ' + (a.date || '')"></div></div>
-                <div class="text-end"><strong x-text="a.amount"></strong><br><a class="small" :href="'index.php#'+a.type+'-'+a.id">ouvrir</a></div>
+                <div class="text-end"><strong x-text="a.amount"></strong><br><a class="small" :href="'object.php?type='+(a.type==='proposal'?'propal':a.type)+'&id='+a.id">ouvrir</a></div>
               </div>
             </template>
             <template x-if="data.alerts.length===0"><div class="text-muted p-3">Aucune alerte importante détectée.</div></template>
@@ -76,7 +79,7 @@ $csrf = \Twitten\Core\Security::csrfToken();
         <div class="tw-card mb-4">
           <div class="tw-card-head"><div><h2>À relancer / suivre</h2><p>Liste d’action commerciale et paiement</p></div></div>
           <template x-for="f in data.followups" :key="f.type+'-'+f.id">
-            <div class="tw-followup"><span class="tw-priority" :class="'p-'+f.priority" x-text="f.priority"></span><div><strong x-text="f.ref"></strong><div class="small text-muted" x-text="f.label + ' · ' + (f.date || '')"></div></div><strong x-text="f.amount"></strong></div>
+            <div class="tw-followup"><span class="tw-priority" :class="'p-'+f.priority" x-text="f.priority"></span><div><a class="fw-bold" :href="'object.php?type='+(f.type==='proposal'?'propal':f.type)+'&id='+f.id" x-text="f.ref"></a><div class="small text-muted" x-text="f.label + ' · ' + (f.date || '')"></div></div><strong x-text="f.amount"></strong></div>
           </template>
         </div>
         <div class="tw-card">
