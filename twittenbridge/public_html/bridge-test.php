@@ -1,0 +1,1 @@
+<?php require_once __DIR__.'/app.php'; header('Content-Type:text/plain; charset=utf-8'); foreach(['ping'=>[],'dashboard'=>[],'list'=>['type'=>'propals','limit'=>3],'search'=>['q'=>'AZ']] as $a=>$p){ echo "=== $a ===\n"; echo json_encode(tw_bridge($a,$p),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)."\n\n"; }

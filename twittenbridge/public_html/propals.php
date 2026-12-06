@@ -1,0 +1,4 @@
+<?php require_once __DIR__.'/app.php'; $q=$_GET['q']??''; $j=tw_bridge('list',['type'=>'propals','limit'=>80,'q'=>$q]); layout_start('Devis'); ?>
+<form class="mb-3"><input name="q" value="<?=h($q)?>" class="form-control form-control-lg" placeholder="Filtrer par référence ou client..."></form>
+<div class="cardx p-3"><table class="table table-hover table-modern"><thead><tr><th>Réf</th><th>Client</th><th>Montant</th><th>Statut</th><th></th></tr></thead><tbody><?php foreach(($j['items']??[]) as $p): ?><tr><td><b><?=h($p['ref'])?></b><div class="text-muted small"><?=h($p['datep']??$p['date_doc']??'')?></div></td><td><?=h($p['thirdparty']??'')?></td><td><?=money($p['total_ttc']??0)?></td><td><span class="badge-status">Statut <?=h($p['status']??'')?></span></td><td><a class="btn btn-primary btn-sm" href="object.php?type=propal&id=<?=h($p['rowid'])?>">Fiche + actions</a></td></tr><?php endforeach; ?></tbody></table></div>
+<?php layout_end(); ?>

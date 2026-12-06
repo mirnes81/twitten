@@ -1,0 +1,1 @@
+<?php require __DIR__.'/../_twitten.php'; header('Content-Type: application/json; charset=utf-8'); echo json_encode(tw_call('search',['q'=>$_GET['q']??'','limit'=>12]), JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); ?>

@@ -1,0 +1,4 @@
+<?php require_once __DIR__.'/app.php'; $q=$_GET['q']??''; $j=tw_bridge('list',['type'=>'invoices','limit'=>80,'q'=>$q]); layout_start('Factures'); ?>
+<form class="mb-3"><input name="q" value="<?=h($q)?>" class="form-control form-control-lg" placeholder="Filtrer par référence ou client..."></form>
+<div class="cardx p-3"><table class="table table-hover table-modern"><thead><tr><th>Réf</th><th>Client</th><th>Montant</th><th>État</th><th></th></tr></thead><tbody><?php foreach(($j['items']??[]) as $p): ?><tr><td><b><?=h($p['ref'])?></b><div class="text-muted small"><?=h($p['datef']??$p['date_doc']??'')?></div></td><td><?=h($p['thirdparty']??'')?></td><td><?=money($p['total_ttc']??0)?></td><td><span class="badge-status"><?=((int)($p['paye']??0)===1?'Payée':'À suivre')?></span></td><td><a class="btn btn-primary btn-sm" href="object.php?type=invoice&id=<?=h($p['rowid'])?>">Fiche + actions</a></td></tr><?php endforeach; ?></tbody></table></div>
+<?php layout_end(); ?>

@@ -1,0 +1,1 @@
+<?php require_once __DIR__.'/../app.php'; $action=$_GET['action']??$_POST['action']??'dashboard'; $post=$_SERVER['REQUEST_METHOD']==='POST'; $params=$post?$_POST:$_GET; unset($params['action']); echo json_encode(tw_bridge($action,$params,$post),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);

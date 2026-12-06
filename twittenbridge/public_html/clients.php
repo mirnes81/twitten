@@ -1,0 +1,4 @@
+<?php require_once __DIR__.'/app.php'; $q=$_GET['q']??''; $j=tw_bridge('list',['type'=>'clients','limit'=>80,'q'=>$q]); layout_start('Clients'); ?>
+<form class="mb-3"><input name="q" value="<?=h($q)?>" class="form-control form-control-lg" placeholder="Filtrer clients..."></form>
+<div class="cardx p-3"><table class="table table-hover table-modern"><thead><tr><th>Client</th><th>Code</th><th>Email</th><th>Ville</th><th></th></tr></thead><tbody><?php foreach(($j['items']??[]) as $p): ?><tr><td><b><?=h($p['name']??$p['thirdparty']??'')?></b></td><td><?=h($p['code_client']??$p['ref']??'')?></td><td><?=h($p['email']??'')?></td><td><?=h($p['town']??'')?></td><td><a class="btn btn-primary btn-sm" href="object.php?type=client&id=<?=h($p['rowid'])?>">Fiche + actions</a></td></tr><?php endforeach; ?></tbody></table></div>
+<?php layout_end(); ?>
