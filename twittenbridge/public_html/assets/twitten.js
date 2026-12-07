@@ -1,4 +1,4 @@
-/* Twitten — couche front partagée (V11)
+/* Twitten — couche front partagée (V12)
  * - Appels Bridge (POST + jeton CSRF pour les écritures)
  * - Toasts, dialogues de confirmation, état « occupé » des boutons (anti double-clic)
  * - Formulaires : validation HTML5, erreur par champ renvoyée par le Bridge
@@ -22,8 +22,8 @@
   TW.today = () => new Date().toISOString().slice(0, 10);
 
   /* ---------------------------------------------------------- API Bridge */
-  TW.api = async function (action, params = {}, post = false) {
-    let url = 'api/twitten-api.php?action=' + encodeURIComponent(action);
+  TW.api = async function (action, params = {}, post = false, endpoint = 'api/twitten-api.php') {
+    let url = endpoint + '?action=' + encodeURIComponent(action);
     const opt = { headers: { Accept: 'application/json' } };
     if (post) {
       opt.method = 'POST';
@@ -34,9 +34,14 @@
       url += '&' + new URLSearchParams(params);
     }
     let r;
-    try { r = await fetch(url, opt); } catch (e) { return { ok: false, error: 'Connexion impossible (réseau)' }; }
+    try { r = await fetch(url, opt); } catch (e) { return { ok: false, error: 'Connexion impossible : vérifiez le réseau puis réessayez.' }; }
     const txt = await r.text();
-    try { return JSON.parse(txt); } catch (e) { return { ok: false, error: 'Réponse invalide du serveur (HTTP ' + r.status + ')' }; }
+    try {
+      const j = JSON.parse(txt);
+      if (j && typeof j === 'object') { if (!j.ok && !j.error && !j.results) j.error = 'Opération refusée (HTTP ' + r.status + ')'; return j; }
+    } catch (e) { /* réponse non JSON : message explicite ci-dessous */ }
+    const why = { 401: 'Accès refusé : reconnectez-vous.', 403: 'Accès refusé par le serveur.', 404: 'Service introuvable sur le serveur Twitten.', 413: 'Données trop volumineuses pour le serveur.', 419: 'Session expirée : rechargez la page.', 500: 'Erreur interne du serveur Twitten.', 502: 'Serveur Dolibarr injoignable.', 504: 'Délai dépassé : l’opération a peut-être abouti, rechargez avant de réessayer.' }[r.status];
+    return { ok: false, error: why || ('Réponse invalide du serveur (HTTP ' + r.status + ')') };
   };
   // compatibilité avec l'ancien code (object.php)
   window.api = TW.api;
@@ -87,7 +92,7 @@
       const wrap = document.createElement('div');
       wrap.innerHTML = `<div class="modal fade" id="${id}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" novalidate>
         <div class="modal-header"><h5 class="modal-title">${TW.esc(opts.title || 'Confirmer')}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
-        <div class="modal-body">${opts.message ? `<p class="mb-3">${opts.html ? opts.message : TW.esc(opts.message)}</p>` : ''}${fields}</div>
+        <div class="modal-body">${opts.message ? `<p class="mb-3" style="white-space:pre-line">${opts.html ? opts.message : TW.esc(opts.message)}</p>` : ''}${fields}</div>
         <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button><button type="submit" class="btn btn-${opts.danger ? 'danger' : 'primary'}">${TW.esc(opts.confirmText || 'Confirmer')}</button></div>
       </form></div></div>`;
       const el = wrap.firstElementChild; document.body.appendChild(el);

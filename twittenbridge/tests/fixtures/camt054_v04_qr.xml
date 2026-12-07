@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.04">
+ <BkToCstmrDbtCdtNtfctn>
+  <GrpHdr><MsgId>MSG-20261207-1</MsgId><CreDtTm>2026-12-07T06:10:00</CreDtTm></GrpHdr>
+  <Ntfctn>
+   <Id>NTF-20261207-01</Id><ElctrncSeqNb>341</ElctrncSeqNb><CreDtTm>2026-12-07T06:10:00</CreDtTm>
+   <Acct><Id><IBAN>CH44 3199 9123 0008 8901 2</IBAN></Id><Ccy>CHF</Ccy></Acct>
+   <Ntry>
+    <NtryRef>QRR-BATCH-1</NtryRef>
+    <Amt Ccy="CHF">1540.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>
+    <BookgDt><Dt>2026-12-06</Dt></BookgDt><ValDt><Dt>2026-12-06</Dt></ValDt>
+    <AcctSvcrRef>ENTRY-998877</AcctSvcrRef>
+    <NtryDtls>
+     <Btch><NbOfTxs>2</NbOfTxs></Btch>
+     <TxDtls>
+      <Refs><AcctSvcrRef>TX-0001</AcctSvcrRef><EndToEndId>NOTPROVIDED</EndToEndId></Refs>
+      <Amt Ccy="CHF">1080.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+      <RltdPties><Dbtr><Nm>Müller Bau AG</Nm></Dbtr><DbtrAcct><Id><IBAN>CH9300762011623852957</IBAN></Id></DbtrAcct></RltdPties>
+      <RmtInf><Strd><CdtrRefInf><Tp><CdOrPrtry><Prtry>QRR</Prtry></CdOrPrtry></Tp><Ref>210000000003139471430009017</Ref></CdtrRefInf><AddtlRmtInf>Facture FA2412-0034</AddtlRmtInf></Strd></RmtInf>
+     </TxDtls>
+     <TxDtls>
+      <Refs><AcctSvcrRef>TX-0002</AcctSvcrRef></Refs>
+      <Amt Ccy="CHF">460.50</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+      <RltdPties><Dbtr><Nm>Jean Dupont</Nm></Dbtr></RltdPties>
+      <RmtInf><Ustrd>FA2412-0035 merci</Ustrd></RmtInf>
+     </TxDtls>
+    </NtryDtls>
+   </Ntry>
+   <Ntry>
+    <Amt Ccy="CHF">250.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><RvslInd>true</RvslInd><Sts>BOOK</Sts>
+    <BookgDt><Dt>2026-12-06</Dt></BookgDt><AcctSvcrRef>ENTRY-REV</AcctSvcrRef>
+   </Ntry>
+  </Ntfctn>
+ </BkToCstmrDbtCdtNtfctn>
+</Document>

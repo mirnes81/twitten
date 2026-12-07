@@ -1,5 +1,5 @@
 <?php
-/** Twitten — socle des pages connectées au Bridge Dolibarr (V11). */
+/** Twitten — socle des pages connectées au Bridge Dolibarr (V12). */
 if (session_status() !== PHP_SESSION_ACTIVE) { @session_start(); }
 
 function tw_config(){
@@ -8,19 +8,30 @@ function tw_config(){
   return ['dolibarr_url'=>'https://crm.mv-3pro.ch','bridge_url'=>'https://crm.mv-3pro.ch/custom/twittenbridge/api/api.php','bridge_key'=>''];
 }
 
-function tw_bridge($action,$params=[],$post=false){
+function tw_bridge($action,$params=[],$post=false,$timeout=30){
   $cfg=tw_config(); $url=$cfg['bridge_url']??''; if(strpos($url,'api.php')===false) $url=rtrim($url,'/').'/api/api.php';
   $key=$cfg['bridge_key']??$cfg['api_key']??$cfg['key']??'';
+  if($url==='' || $key==='') return ['ok'=>false,'error'=>'Bridge non configuré : renseignez bridge_url et bridge_key dans config.php.','code'=>'config'];
+  if(!function_exists('curl_init')) return ['ok'=>false,'error'=>'Extension PHP cURL absente sur le serveur Twitten.','code'=>'curl'];
   unset($params['key']);
   $params=array_merge(['action'=>$action,'key'=>$key],$params);
   $ch=curl_init();
   if($post){ curl_setopt($ch,CURLOPT_URL,$url); curl_setopt($ch,CURLOPT_POST,1); curl_setopt($ch,CURLOPT_POSTFIELDS,http_build_query($params)); }
   else { curl_setopt($ch,CURLOPT_URL,$url.'?'.http_build_query($params)); }
-  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>1,CURLOPT_TIMEOUT=>30,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_SSL_VERIFYPEER=>false,CURLOPT_HTTPHEADER=>['Accept: application/json']]);
-  $raw=curl_exec($ch); $err=curl_error($ch); $code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
+  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>1,CURLOPT_TIMEOUT=>max(5,(int)$timeout),CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_SSL_VERIFYPEER=>false,CURLOPT_HTTPHEADER=>['Accept: application/json']]);
+  $raw=curl_exec($ch); $err=curl_error($ch); $errno=curl_errno($ch); $code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
   $json=json_decode((string)$raw,true);
-  if(!is_array($json)) return ['ok'=>false,'error'=>$err?('Bridge injoignable : '.$err):('Réponse Bridge invalide (HTTP '.$code.')'),'raw'=>substr((string)$raw,0,500)];
-  return $json;
+  if(is_array($json)) return $json;
+  // Réponse non JSON : on explique la cause probable au lieu d'un message technique.
+  if($errno===28) $msg='Le Bridge Dolibarr n’a pas répondu à temps ('.(int)$timeout.' s). L’opération a peut-être abouti : rechargez avant de réessayer.';
+  elseif($err) $msg='Bridge Dolibarr injoignable : '.$err;
+  elseif($code===403) $msg='Clé API refusée par le Bridge (vérifiez bridge_key).';
+  elseif($code===404) $msg='Bridge introuvable à l’adresse configurée (bridge_url) — module Twitten Bridge installé ?';
+  elseif($code>=500) $msg='Erreur serveur côté Dolibarr (HTTP '.$code.'). Consultez le journal Dolibarr (dolibarr.log).';
+  elseif(stripos((string)$raw,'<html')!==false) $msg='Le Bridge a renvoyé une page HTML (HTTP '.$code.') au lieu de données : mettez à jour le module Twitten Bridge (V12).';
+  else $msg='Réponse du Bridge illisible (HTTP '.$code.').';
+  error_log('[twitten] bridge '.$action.' : '.$msg.' | '.substr((string)$raw,0,300));
+  return ['ok'=>false,'error'=>$msg,'code'=>'bridge_http_'.$code];
 }
 
 /* ------------------------------------------------------------ sécurité */
@@ -74,6 +85,7 @@ function tw_warnings($j){
 function tw_nav(){
   return [
     'Pilotage'=>[['index.php','speedometer2','Tableau de bord'],['finance.php','bank','Finance & trésorerie'],['stats.php','graph-up-arrow','Statistiques']],
+    'Banque'=>[['bank-import.php','cloud-arrow-up','Import camt.054'],['reconciliation.php','check2-square','Rapprochement bancaire']],
     'Ventes'=>[['propals.php','file-earmark-text','Devis'],['invoices.php','receipt','Factures clients'],['clients.php','people','Clients']],
     'Achats'=>[['supplier-invoices.php','truck','Factures fournisseurs']],
     'Outils'=>[['smart-actions.php','lightning-charge','Actions intelligentes'],['ai-center.php','stars','Centre IA'],['automation-center.php','robot','Autonomie'],['bridge-test.php','plug','Test Bridge']],
@@ -86,7 +98,7 @@ function layout_start($title='Twitten',$opts=[]){
   $subtitle=$opts['subtitle']??'Interface moderne connectée à Dolibarr';
 ?><!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=h(strip_tags($title))?> · Twitten</title>
 <meta name="tw-csrf" content="<?=h(tw_csrf_token())?>">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"><link href="assets/twitten.css?v=11" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"><link href="assets/twitten.css?v=12" rel="stylesheet">
 <?php if(!empty($opts['charts'])): ?><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script><?php endif; ?>
 </head><body><div id="toastZone" class="position-fixed top-0 end-0 p-3" style="z-index:2000"></div><div class="tw-layout"><aside class="tw-side" aria-label="Navigation"><div class="brand"><i class="bi bi-gem"></i> Twitten</div><nav>
 <?php foreach(tw_nav() as $section=>$items): ?><div class="tw-nav-section"><?=h($section)?></div><?php foreach($items as $it): ?><a href="<?=h($it[0])?>" class="<?=$active===$it[0]?'active':''?>"<?=$active===$it[0]?' aria-current="page"':''?>><i class="bi bi-<?=h($it[1])?>"></i> <?=h($it[2])?></a><?php endforeach; endforeach; ?>
@@ -94,4 +106,4 @@ function layout_start($title='Twitten',$opts=[]){
 <?php }
 
 /** $js : script de page exécuté après Bootstrap + twitten.js (TW disponible). */
-function layout_end($js=''){ ?><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script><script src="assets/twitten.js?v=11"></script><?php if($js): ?><script><?=$js?></script><?php endif; ?></main></div></body></html><?php }
+function layout_end($js=''){ ?><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script><script src="assets/twitten.js?v=12"></script><?php if($js): ?><script><?=$js?></script><?php endif; ?></main></div></body></html><?php }

@@ -38,3 +38,21 @@ form.is-dirty [type=submit]{box-shadow:0 0 0 3px rgba(49,86,232,.25)}
 }
 @media print{.tw-side,.tw-top,.propal-commandbar .btn,.no-print{display:none!important}.tw-main{margin:0;width:100%}}
 .table-modern td.text-end,.table-modern td a.fw-bold,.table td.text-end{white-space:nowrap}
+
+/* ---------------- V12 : banque (import camt.054, rapprochement) ---------------- */
+.tw-side{overflow-y:auto}
+.tw-steps{display:flex;gap:8px;list-style:none;padding:0;flex-wrap:wrap}
+.tw-steps li{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #e5e9f2;color:#8992a6;font-weight:650;font-size:.9rem}
+.tw-steps li span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eef1f7;font-size:.8rem}
+.tw-steps li.done{color:#3156e8;border-color:#cfd9ff}.tw-steps li.done span{background:#3156e8;color:#fff}
+.tw-steps li.current{box-shadow:0 0 0 3px #e3e9ff}
+.tw-drop{display:block;text-align:center;padding:42px 18px;border:2px dashed #cfd6e4;border-radius:16px;background:#fafbff;cursor:pointer;transition:.15s}
+.tw-drop:hover,.tw-drop.drag{border-color:#3156e8;background:#f2f5ff}
+.tw-drop.has-file{border-style:solid;border-color:#16a34a;background:#f3fbf5}
+#camtTable tr.is-selected td,#recTable tr.is-selected td{background:#f3fbf5}
+#camtTable tr.has-error td{background:#fff5f5}
+#camtTable tr.is-closed td{opacity:.72}
+#camtTable tr.is-closed td .camt-result{opacity:1}
+#recTable tbody tr[data-id]{cursor:pointer}
+.camt-footer{position:sticky;bottom:0;background:#fff;z-index:5}
+.camt-reasons{font-size:.78rem}

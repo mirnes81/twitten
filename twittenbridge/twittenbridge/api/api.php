@@ -1,5 +1,5 @@
 <?php
-// Twitten Bridge V11 - API Dolibarr JSON only (+ module Finance / Comptabilité / Statistiques)
+// Twitten Bridge V12 - API Dolibarr JSON only (+ Finance / Statistiques / Banque camt.054 & rapprochement)
 // Install in htdocs/custom/twittenbridge/api/api.php
 if (!defined('NOLOGIN')) define('NOLOGIN', 1);
 if (!defined('NOCSRFCHECK')) define('NOCSRFCHECK', 1);
@@ -17,8 +17,38 @@ if (!file_exists($main)) {
 require_once $main;
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 
-function tw_json($arr, $code=200){ http_response_code($code); echo json_encode($arr, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); exit; }
+/*
+ * Garde-fou global : quoi qu'il arrive (avertissement PHP affiché, exception, erreur fatale),
+ * la réponse reste un JSON exploitable par Twitten — jamais une page HTML ou un JSON corrompu.
+ */
+ob_start();
+$GLOBALS['TW_JSON_SENT'] = false;
+function tw_json($arr, $code=200){
+    while (ob_get_level() > 0) ob_end_clean();          // supprime tout « Warning: ... » parasite
+    if (!headers_sent()) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); }
+    $GLOBALS['TW_JSON_SENT'] = true;
+    $out = json_encode($arr, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE|JSON_PARTIAL_OUTPUT_ON_ERROR);
+    echo $out === false ? '{"ok":false,"error":"Encodage JSON impossible"}' : $out;
+    exit;
+}
+set_exception_handler(function ($e) {
+    if (function_exists('dol_syslog')) dol_syslog('twittenbridge exception: '.$e->getMessage().' @ '.$e->getFile().':'.$e->getLine(), LOG_ERR);
+    tw_json(['ok'=>false,'error'=>'Erreur interne du Bridge : '.$e->getMessage(),'code'=>'exception'], 500);
+});
+register_shutdown_function(function () {
+    if (!empty($GLOBALS['TW_JSON_SENT'])) return;
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+        if (function_exists('dol_syslog')) dol_syslog('twittenbridge fatal: '.$err['message'].' @ '.$err['file'].':'.$err['line'], LOG_ERR);
+        tw_json(['ok'=>false,'error'=>'Erreur fatale du Bridge ('.basename($err['file']).':'.$err['line'].') : '.$err['message'],'code'=>'fatal'], 500);
+    }
+    $buf = '';
+    while (ob_get_level() > 0) $buf = ob_get_clean().$buf;
+    if (trim($buf) === '') tw_json(['ok'=>false,'error'=>'Le Bridge n\'a renvoyé aucune réponse','code'=>'empty'], 500);
+    echo $buf;
+});
 function tw_key_ok(){
     global $conf;
     $k = GETPOST('key','alphanohtml');
@@ -45,10 +75,10 @@ function tw_bridge_user(){
 tw_bridge_user();
 
 function qcount($table, $where='1=1') { global $db; $sql='SELECT COUNT(*) as c FROM '.MAIN_DB_PREFIX.$table.' WHERE '.$where; $res=$db->query($sql); if(!$res) return 0; $o=$db->fetch_object($res); return (int)$o->c; }
-function fetch_all($sql){ global $db; $out=[]; $res=$db->query($sql); if(!$res) tw_json(['ok'=>false,'error'=>$db->lasterror(),'sql'=>$sql],500); while($o=$db->fetch_object($res)) $out[]=(array)$o; return $out; }
+function fetch_all($sql){ global $db; $out=[]; $res=$db->query($sql); if(!$res){ dol_syslog('twittenbridge SQL: '.$db->lasterror().' | '.$sql, LOG_ERR); tw_json(['ok'=>false,'error'=>'Erreur de base de données : '.$db->lasterror(),'code'=>'sql'],500); } while($o=$db->fetch_object($res)) $out[]=(array)$o; return $out; }
 function entity_where($alias=''){ global $conf; $p=$alias?$alias.'.':''; return $p.'entity IN ('.getEntity('',1).')'; }
 
-if ($action==='ping') tw_json(['ok'=>true,'bridge'=>'twittenbridge','version'=>'11.0','modules'=>['finance','stats','invoice_cockpit'],'dolibarr_version'=>DOL_VERSION,'time'=>dol_print_date(dol_now(),'dayhourrfc')]);
+if ($action==='ping') tw_json(['ok'=>true,'bridge'=>'twittenbridge','version'=>'12.0','modules'=>['finance','stats','invoice_cockpit','camt054','bank_reconciliation'],'dolibarr_version'=>DOL_VERSION,'time'=>dol_print_date(dol_now(),'dayhourrfc')]);
 
 if ($action==='dashboard') {
     tw_json(['ok'=>true,'data'=>[
@@ -217,7 +247,10 @@ if (in_array($action, ['propal_line_add','propal_line_update','propal_line_delet
     if($isProp) { require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php'; $obj=new Propal($db); }
     else { require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php'; $obj=new Facture($db); }
     if($obj->fetch($id)<=0) tw_json(['ok'=>false,'error'=>'Document introuvable'],404);
-    if(!$isProp && (int)$obj->status>0 && strpos($action,'delete')===false) tw_json(['ok'=>false,'error'=>'Facture validée: modification lignes bloquée par sécurité'],400);
+    $docStatus=(int)($obj->status ?? $obj->statut);
+    if($docStatus!==0) tw_json(['ok'=>false,'error'=>($isProp?'Devis':'Facture').' validé(e) : repassez en brouillon pour modifier les lignes.'],400);
+    $tvaIn=GETPOST('tva_tx','alpha');
+    if($tvaIn!=='' && $tvaIn!==null && (!is_numeric(str_replace(',','.',$tvaIn)) || (float)str_replace(',','.',$tvaIn)<0 || (float)str_replace(',','.',$tvaIn)>100)) tw_json(['ok'=>false,'error'=>'Taux de TVA invalide','field'=>'tva_tx'],422);
     $lineid=(int)GETPOST('lineid','int');
     if(strpos($action,'_add')!==false){
         $desc=GETPOST('description','restricthtml'); $qty=(float)GETPOST('qty','alpha'); $pu=(float)GETPOST('subprice','alpha'); $tva=(float)GETPOST('tva_tx','alpha'); $remise=max(0,min(100,(float)GETPOST('remise_percent','alpha')));
@@ -252,7 +285,9 @@ if ($action==='generate_pdf') {
     elseif($type==='invoice'){ require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php'; $obj=new Facture($db); $modulepart='facture'; }
     else tw_json(['ok'=>false,'error'=>'type invalide'],400);
     if($obj->fetch($id)<=0) tw_json(['ok'=>false,'error'=>'document introuvable'],404);
-    $res=$obj->generateDocument($obj->model_pdf, $outputlangs);
+    global $langs,$conf; $outputlangs=$langs;
+    $model=$obj->model_pdf ?: ($type==='propal' ? ($conf->global->PROPALE_ADDON_PDF ?? '' ?: 'azur') : ($conf->global->FACTURE_ADDON_PDF ?? '' ?: 'crabe'));
+    $res=$obj->generateDocument($model, $outputlangs);
     if($res<0) tw_json(['ok'=>false,'error'=>$obj->error,'errors'=>$obj->errors],500);
     $url=dol_buildpath('/document.php?modulepart='.$modulepart.'&file='.urlencode($obj->ref.'/'.$obj->ref.'.pdf'),2);
     tw_json(['ok'=>true,'message'=>'PDF généré','url'=>$url]);
@@ -295,7 +330,7 @@ function tw_clean_add_actioncomm($type,$id,$label,$note='',$datep=''){
     $add('fk_element',(int)$id); $add('elementtype',$m[3]); $add('fk_user_author',(int)($user->id??1)); $add('fk_user_action',(int)($user->id??1));
     $add('percentage',0); $add('percent',0); $add('priority',0); $add('fulldayevent',0); $add('transparency',0);
     $sql='INSERT INTO '.MAIN_DB_PREFIX.'actioncomm ('.implode(',',array_keys($vals)).') VALUES ('.implode(',',array_values($vals)).')';
-    $res=$db->query($sql); if(!$res) tw_json(['ok'=>false,'error'=>$db->lasterror(),'sql'=>$sql],500);
+    $res=$db->query($sql); if(!$res){ dol_syslog('twittenbridge actioncomm: '.$db->lasterror().' | '.$sql, LOG_ERR); tw_json(['ok'=>false,'error'=>'Création de la tâche refusée : '.$db->lasterror()],500); }
     tw_json(['ok'=>true,'message'=>'Tâche créée dans Dolibarr']);
 }
 
@@ -360,5 +395,8 @@ if ($action==='prepare_reminder') {
 
 // ================= MODULE FINANCE / COMPTABILITÉ / STATISTIQUES =================
 require __DIR__.'/finance.inc.php';
+
+// ================= BANQUE : IMPORT CAMT.054 & RAPPROCHEMENT =================
+require __DIR__.'/bank.inc.php';
 
 tw_json(['ok'=>false,'error'=>'Action inconnue: '.$action],400);

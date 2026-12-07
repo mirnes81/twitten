@@ -24,7 +24,7 @@ function twf_warn($msg) { $GLOBALS['TWF_WARNINGS'][] = $msg; }
 function twf_q($sql) {
     global $db; $out = [];
     $res = $db->query($sql);
-    if (!$res) { dol_syslog('twittenbridge finance: '.$db->lasterror().' | '.$sql, LOG_ERR); twf_warn($db->lasterror()); return []; }
+    if (!$res) { dol_syslog('twittenbridge finance: '.$db->lasterror().' | '.$sql, LOG_ERR); twf_warn('Lecture partielle ('.mb_substr((string) $db->lasterror(), 0, 140).')'); return []; }
     while ($o = $db->fetch_object($res)) $out[] = (array) $o;
     return $out;
 }
